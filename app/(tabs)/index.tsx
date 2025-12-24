@@ -1,98 +1,149 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, TextInput, Platform } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+interface Empresa {
+  id: number;
+  nombre: string;
+  direccion: string;
+  imagen: string | null;
+}
 
-export default function HomeScreen() {
+export default function DashboardCliente() {
+  const router = useRouter();
+  const { userId } = useLocalSearchParams(); // Mantenemos el ID del usuario
+
+  const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Estados para el Buscador
+  const [fecha, setFecha] = useState(new Date());
+  const [mostrarPicker, setMostrarPicker] = useState(false);
+  const [busqueda, setBusqueda] = useState('');
+
+  useEffect(() => {
+    void cargarEmpresas();
+  }, []);
+
+  const cargarEmpresas = async () => {
+    try {
+      const response = await fetch('http://192.168.68.119:8000/api/empresas/');
+      const data = await response.json();
+      if (data.status === 'ok') setEmpresas(data.empresas);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const irAEmpresa = (empresa: Empresa) => {
+    // Navegamos a la lista de canchas, llevando el ID de la empresa y la fecha elegida
+    router.push({
+      pathname: "/lista_canchas",
+      params: {
+        userId: userId,
+        empresaId: empresa.id,
+        nombreEmpresa: empresa.nombre,
+        fechaFiltro: fecha.toISOString().split('T')[0] // Enviamos formato YYYY-MM-DD
+      }
+    });
+  };
+
+  // Filtrado local por nombre
+  const empresasFiltradas = empresas.filter(e =>
+    e.nombre.toLowerCase().includes(busqueda.toLowerCase())
+  );
+
+  const onChangeFecha = (event: any, selectedDate?: Date) => {
+    setMostrarPicker(false);
+    if (selectedDate) setFecha(selectedDate);
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.mainContainer}>
+      {/* --- HEADER CON BUSCADOR --- */}
+      <View style={styles.headerContainer}>
+        <Text style={styles.welcomeText}>👋 Hola, Usuario</Text>
+        <Text style={styles.headerTitle}>¿Dónde quieres jugar?</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        {/* Buscador Texto */}
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar complejo deportivo..."
+          value={busqueda}
+          onChangeText={setBusqueda}
+        />
+
+        {/* Buscador Fecha */}
+        <TouchableOpacity style={styles.dateButton} onPress={() => setMostrarPicker(true)}>
+          <Text style={styles.dateText}>📅 Fecha: {fecha.toLocaleDateString()}</Text>
+        </TouchableOpacity>
+
+        {mostrarPicker && (
+          <DateTimePicker
+            value={fecha}
+            mode="date"
+            display="default"
+            minimumDate={new Date()}
+            onChange={onChangeFecha}
+          />
+        )}
+      </View>
+
+      {/* --- LISTA DE EMPRESAS --- */}
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.sectionTitle}>Complejos Disponibles</Text>
+
+        {loading ? <ActivityIndicator size="large" color="#2c3e50" /> : (
+          empresasFiltradas.map((empresa) => (
+            <TouchableOpacity key={empresa.id} style={styles.card} onPress={() => irAEmpresa(empresa)}>
+               {/* Imagen */}
+               <View style={styles.imageContainer}>
+                  {empresa.imagen ? (
+                    <Image source={{ uri: `http://192.168.68.119:8000${empresa.imagen}` }} style={styles.cardImage} />
+                  ) : (
+                    <View style={[styles.cardImage, {backgroundColor: '#ccc', justifyContent: 'center', alignItems: 'center'}]}>
+                        <Text>🏢</Text>
+                    </View>
+                  )}
+               </View>
+
+               {/* Info */}
+               <View style={styles.cardInfo}>
+                  <Text style={styles.cardTitle}>{empresa.nombre}</Text>
+                  <Text style={styles.cardAddress}>📍 {empresa.direccion}</Text>
+                  <View style={styles.btnVer}>
+                    <Text style={{color: 'white', fontSize: 12, fontWeight: 'bold'}}>Ver Canchas ➜</Text>
+                  </View>
+               </View>
+            </TouchableOpacity>
+          ))
+        )}
+        <View style={{height: 50}} />
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  mainContainer: { flex: 1, backgroundColor: '#f8f9fa' },
+  headerContainer: { backgroundColor: '#2c3e50', padding: 20, paddingTop: 60, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
+  welcomeText: { color: '#bdc3c7', fontSize: 14 },
+  headerTitle: { color: 'white', fontSize: 24, fontWeight: 'bold', marginBottom: 20 },
+  searchInput: { backgroundColor: 'white', padding: 12, borderRadius: 10, marginBottom: 10, fontSize: 16 },
+  dateButton: { backgroundColor: 'rgba(255,255,255,0.2)', padding: 12, borderRadius: 10 },
+  dateText: { color: 'white', fontWeight: 'bold', textAlign: 'center' },
+
+  scrollContent: { padding: 20 },
+  sectionTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 15, color: '#333' },
+
+  card: { backgroundColor: 'white', borderRadius: 15, marginBottom: 20, elevation: 4, overflow: 'hidden' },
+  imageContainer: { height: 120, width: '100%' },
+  cardImage: { width: '100%', height: '100%' },
+  cardInfo: { padding: 15 },
+  cardTitle: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
+  cardAddress: { color: '#7f8c8d', fontSize: 14, marginBottom: 10 },
+  btnVer: { backgroundColor: '#e67e22', padding: 8, borderRadius: 20, alignSelf: 'flex-start', paddingHorizontal: 15 }
 });
